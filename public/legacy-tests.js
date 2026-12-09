@@ -11347,9 +11347,9 @@ function _prepareLogoPngBytes(logoB64OrDataUrl) {
   });
 }
 
-// A4 vertical, márgenes 720: ancho útil ~10260 DXA (~18 cm)
-var WORD_CONTENT_W = 10260;
-var WORD_SZ_BUMP = 3; // +1,5 pt global (sz en half-points)
+// A4 vertical, márgenes 720: ancho útil 11906 − 1440 = 10466 DXA (~18,5 cm)
+var WORD_CONTENT_W = 10466;
+var WORD_SZ_BUMP = 0; // sz en half-points tal cual (cuerpo 10 pt)
 function _wordSz(n) { return n + WORD_SZ_BUMP; }
 var WORD_LOGO_COL_W = 3200;
 function _wordScaleCols(base, total) {
@@ -11404,7 +11404,7 @@ function buildWordHeaderXml(hasGp, hasCt, gpSize, ctSize) {
     '<w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders></w:tblPr>' +
     '<w:tr><w:tc><w:tcPr><w:tcW w:w="'+WORD_CONTENT_W+'" w:type="dxa"/></w:tcPr>' +
     '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="0"/></w:pPr>' +
-    '<w:r><w:rPr><w:b/><w:sz w:val="'+_wordSz(18)+'"/><w:szCs w:val="'+_wordSz(18)+'"/><w:color w:val="2a6e6e"/>' +
+    '<w:r><w:rPr><w:b/><w:sz w:val="'+_wordSz(21)+'"/><w:szCs w:val="'+_wordSz(21)+'"/><w:color w:val="2a6e6e"/>' +
     '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr>' +
     '<w:t>CENTRO DE REHABILITACIÓN GONZÁLEZ PALAU — FUNDACIÓN CIATEC</w:t></w:r></w:p>' +
     '</w:tc></w:tr></w:tbl>' + sep + '</w:hdr>';
@@ -11510,18 +11510,9 @@ function buildFirmasPdfHtml(firmas) {
   return html + '</div>';
 }
 
-function _wFirmaProfCell(f, cellW, span) {
-  var inner = '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="40"/></w:pPr>' +
-    '<w:r><w:rPr/>' + wordLogoDrawing(f.relId, WORD_FIRMA_EMU_W, WORD_FIRMA_EMU_H, f.docPrId, 'Firma' + f.prof.id, f.prof.nombre) + '</w:r></w:p>';
-  var opts = {w: cellW, fill: 'FFFFFF'};
-  if (span) opts.span = span;
-  return _wCell(inner, opts);
-}
-
 function buildFirmasWordSection(firmasList) {
   firmasList = firmasList || [];
   if (!firmasList.length) return { xml: '', rels: [], media: [] };
-  var colW = Math.floor(WORD_CONTENT_W / 2);
   var media = [], rels = [], startImgNum = 3;
   firmasList.forEach(function(f, i) {
     f.relId = 'rFirma' + (i + 1);
@@ -11530,25 +11521,26 @@ function buildFirmasWordSection(firmasList) {
     media.push({name: 'word/media/' + f.mediaName, data: f.pngBytes});
     rels.push('<Relationship Id="' + f.relId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + f.mediaName + '"/>');
   });
-  var tblBorders = '<w:tblBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/>' +
-    '<w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders>';
-  var tblPr = '<w:tblPr><w:tblW w:w="' + WORD_CONTENT_W + '" w:type="dxa"/><w:tblLayout w:type="fixed"/>' + tblBorders + '</w:tblPr>';
-  var xml = _wPar('', {before: 400, after: 0});
-  if (firmasList.length === 1) {
-    xml += '<w:tbl>' + tblPr + '<w:tblGrid><w:gridCol w:w="' + WORD_CONTENT_W + '"/></w:tblGrid>' +
-      _wRow([_wFirmaProfCell(firmasList[0], WORD_CONTENT_W)]) + '</w:tbl>';
-  } else {
-    xml += '<w:tbl>' + tblPr + '<w:tblGrid><w:gridCol w:w="' + colW + '"/><w:gridCol w:w="' + colW + '"/></w:tblGrid>';
-    for (var i = 0; i < firmasList.length; i += 2) {
-      var row = firmasList.slice(i, i + 2);
-      if (row.length === 2) {
-        xml += _wRow([_wFirmaProfCell(row[0], colW), _wFirmaProfCell(row[1], colW)]);
-      } else {
-        xml += _wRow([_wFirmaProfCell(row[0], WORD_CONTENT_W, 2)]);
-      }
-    }
-    xml += '</w:tbl>';
+  // Las firmas van de a dos por renglón, juntas y centradas, dentro de un único
+  // recuadro de borde gris claro que ocupa todo el ancho (como el PDF de referencia).
+  var inner = '';
+  for (var i = 0; i < firmasList.length; i += 2) {
+    var runs = firmasList.slice(i, i + 2).map(function(f) {
+      return '<w:r><w:rPr/>' + wordLogoDrawing(f.relId, WORD_FIRMA_EMU_W, WORD_FIRMA_EMU_H, f.docPrId, 'Firma' + f.prof.id, f.prof.nombre) + '</w:r>';
+    });
+    inner += '<w:p><w:pPr><w:spacing w:before="60" w:after="60"/><w:jc w:val="center"/></w:pPr>' +
+      runs.join('<w:r><w:t xml:space="preserve">        </w:t></w:r>') + '</w:p>';
   }
+  var bordes = '<w:tcBorders><w:top w:val="single" w:sz="6" w:color="BFBFBF"/><w:left w:val="single" w:sz="6" w:color="BFBFBF"/>' +
+    '<w:bottom w:val="single" w:sz="6" w:color="BFBFBF"/><w:right w:val="single" w:sz="6" w:color="BFBFBF"/></w:tcBorders>';
+  var celda = '<w:tc><w:tcPr><w:tcW w:w="' + WORD_CONTENT_W + '" w:type="dxa"/>' + bordes +
+    '<w:tcMar><w:top w:w="120" w:type="dxa"/><w:bottom w:w="120" w:type="dxa"/></w:tcMar></w:tcPr>' + inner + '</w:tc>';
+  var tblPr = '<w:tblPr><w:tblW w:w="' + WORD_CONTENT_W + '" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/>' +
+    '<w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders></w:tblPr>';
+  var xml = _wPar('', {before: 360, after: 0}) +
+    '<w:tbl>' + tblPr + '<w:tblGrid><w:gridCol w:w="' + WORD_CONTENT_W + '"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + celda + '</w:tr></w:tbl>';
   return { xml: xml, rels: rels, media: media };
 }
 
@@ -13496,9 +13488,10 @@ function _wRun(txt, opts) {
 function _wPar(runs, opts) {
   opts = opts || {};
   var ppr = '<w:pPr>';
+  if (opts.pageBreak) ppr += '<w:pageBreakBefore/>';
   if (opts.align)    ppr += '<w:jc w:val="'+opts.align+'"/>';
-  if (opts.before||opts.after) {
-    ppr += '<w:spacing w:before="'+(opts.before||0)+'" w:after="'+(opts.after||80)+'"/>';
+  if (opts.before||opts.after||opts.line) {
+    ppr += '<w:spacing w:before="'+(opts.before||0)+'" w:after="'+(opts.after||80)+'"'+(opts.line?' w:line="'+opts.line+'" w:lineRule="auto"':'')+'/>';
   }
   if (opts.shading)  ppr += '<w:shd w:val="clear" w:color="auto" w:fill="'+opts.shading+'"/>';
   if (opts.border_b) ppr += '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="'+opts.border_b+'"/></w:pBdr>';
@@ -13510,8 +13503,9 @@ function _wPar(runs, opts) {
 function _wCell(content, opts) {
   opts = opts || {};
   var tcp = '<w:tcPr>';
+  // Orden del esquema OOXML (tcW, gridSpan, tcBorders, shd, noWrap, tcMar, vAlign):
+  // si no se respeta, Word ignora vAlign.
   if (opts.w)    tcp += '<w:tcW w:w="'+opts.w+'" w:type="dxa"/>';
-  if (opts.fill) tcp += '<w:shd w:val="clear" w:color="auto" w:fill="'+opts.fill+'"/>';
   if (opts.span) tcp += '<w:gridSpan w:val="'+opts.span+'"/>';
   var bColor = opts.hdrBorder ? '595959' : 'BFBFBF';
   var bSz    = opts.hdrBorder ? '10' : '6';
@@ -13521,9 +13515,11 @@ function _wCell(content, opts) {
   tcp += '<w:left   w:val="single" w:sz="'+bSz+'" w:color="'+bColor+'"/>';
   tcp += '<w:right  w:val="single" w:sz="'+bSz+'" w:color="'+bColor+'"/>';
   tcp += '</w:tcBorders>';
+  if (opts.fill) tcp += '<w:shd w:val="clear" w:color="auto" w:fill="'+opts.fill+'"/>';
   if (opts.noWrap) tcp += '<w:noWrap/>';
   var mLR = opts.compact ? 0 : 30;
   tcp += '<w:tcMar><w:top w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:left w:w="'+mLR+'" w:type="dxa"/><w:right w:w="'+mLR+'" w:type="dxa"/></w:tcMar>';
+  if (opts.vAlign) tcp += '<w:vAlign w:val="'+opts.vAlign+'"/>';
   tcp += '</w:tcPr>';
   return '<w:tc>'+tcp+content+'</w:tc>';
 }
@@ -13562,12 +13558,12 @@ function buildApendiceCerebroWord() {
   var TEAL = '2E7D87', FILL = 'EAF1F3', GRIS = '404040';
   var GAP = 280, CARD = Math.floor((WORD_CONTENT_W - GAP) / 2);
   var xml = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
-  xml += _wPar(_wRun('Anexo informativo: ' + A.titulo, { bold: true, sz: 20, font: 'Arial', color: TEAL }), { before: 0, after: 80 });
+  xml += _wPar(_wRun('Anexo informativo: ' + A.titulo, { bold: true, sz: 25, font: 'Arial', color: TEAL }), { before: 0, after: 120 });
   xml += _wPar([
-    _wRun(A.introAntes, { sz: 19, font: 'Arial', color: GRIS }),
-    _wRun(A.introDestacado, { sz: 19, font: 'Arial', color: TEAL }),
-    _wRun(A.introDespues, { sz: 19, font: 'Arial', color: GRIS })
-  ], { align: 'both', before: 0, after: 200 });
+    _wRun(A.introAntes, { sz: 20, font: 'Arial', color: GRIS }),
+    _wRun(A.introDestacado, { sz: 20, font: 'Arial', color: TEAL }),
+    _wRun(A.introDespues, { sz: 20, font: 'Arial', color: GRIS })
+  ], { align: 'both', before: 0, after: 200, line: 288 });
 
   function card(it, n) {
     var borders = '<w:tcBorders><w:top w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/>' +
@@ -13577,8 +13573,8 @@ function buildApendiceCerebroWord() {
       '<w:tcMar><w:top w:w="100" w:type="dxa"/><w:bottom w:w="120" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tcMar></w:tcPr>';
     if (!it) return '<w:tc>' + tcPr.replace(FILL, 'FFFFFF').replace('w:val="single" w:sz="36" w:space="0" w:color="' + TEAL + '"', 'w:val="nil"') + '<w:p/></w:tc>';
     return '<w:tc>' + tcPr +
-      _wPar(_wRun(n + '. ' + it.t, { bold: true, sz: 20, font: 'Arial', color: TEAL }), { before: 0, after: 40 }) +
-      _wPar(_wRun(it.d, { sz: 19, font: 'Arial', color: GRIS }), { align: 'both', before: 0, after: 0 }) +
+      _wPar(_wRun(n + '. ' + it.t, { bold: true, sz: 21, font: 'Arial', color: TEAL }), { before: 0, after: 60 }) +
+      _wPar(_wRun(it.d, { sz: 19, font: 'Arial', color: GRIS }), { before: 0, after: 0, line: 264 }) +
       '</w:tc>';
   }
   function gapCell() {
@@ -13587,7 +13583,7 @@ function buildApendiceCerebroWord() {
   function spacerRow() {
     var c = '<w:tc><w:tcPr><w:tcW w:w="' + (CARD * 2 + GAP) + '" w:type="dxa"/><w:gridSpan w:val="3"/><w:tcBorders><w:top w:val="nil"/><w:bottom w:val="nil"/><w:left w:val="nil"/><w:right w:val="nil"/></w:tcBorders></w:tcPr>' +
       '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="100" w:lineRule="exact"/></w:pPr></w:p></w:tc>';
-    return '<w:tr><w:trPr><w:trHeight w:val="100" w:hRule="exact"/></w:trPr>' + c + '</w:tr>';
+    return '<w:tr><w:trPr><w:trHeight w:val="140" w:hRule="exact"/></w:trPr>' + c + '</w:tr>';
   }
 
   var rows = [];
@@ -13601,9 +13597,9 @@ function buildApendiceCerebroWord() {
   xml += '<w:tbl>' + tblPr + tblGrid + rows.join('') + '</w:tbl>';
 
   xml += _wPar([
-    _wRun(A.referencia, { sz: 14, font: 'Arial', color: '7F7F7F' }),
-    _wRun(A.referenciaItalica, { sz: 14, font: 'Arial', color: '7F7F7F', ital: true })
-  ], { before: 60, after: 0 });
+    _wRun(A.referencia, { sz: 15, font: 'Arial', color: '7F7F7F' }),
+    _wRun(A.referenciaItalica, { sz: 15, font: 'Arial', color: '7F7F7F', ital: true })
+  ], { before: 120, after: 0 });
   return xml;
 }
 
@@ -13683,12 +13679,12 @@ function generarTablaSubescalas(test, datos) {
   if (!cfg) return null;
   datos = _parseScreeningDatos(datos);
   var dom = (datos.dominios && typeof datos.dominios === 'object') ? datos.dominios : datos;
-  var SUB_W = Math.round(WORD_CONTENT_W * 0.58);
-  var COL_SUB = _wordScaleCols([4200, 1400], SUB_W);
+  var SUB_W = Math.round(WORD_CONTENT_W * 0.42);
+  var COL_SUB = _wordScaleCols([3100, 1000], SUB_W);
   var rows = [];
 
   function subCell(txt, w, bg, center, bold) {
-    return _wCell(_wPar(_wRun(String(txt != null ? txt : '—'), { sz: 20, bold: !!bold, font: 'Arial', color: '000000' }), { align: center ? 'center' : 'left', before: 14, after: 14 }), { w: w, fill: bg || 'FFFFFF', compact: true });
+    return _wCell(_wPar(_wRun(String(txt != null ? txt : '—'), { sz: 20, bold: !!bold, font: 'Arial', color: '000000' }), { align: center ? 'center' : 'left', before: 24, after: 24 }), { w: w, fill: bg || 'FFFFFF', compact: true });
   }
 
   function _subescalaValor(key) {
@@ -13780,12 +13776,12 @@ function buildIfsSubescalasWord(testsNP) {
   if (!r) return '';
   var d = _parseResultDatos(r.datos);
   var sub = d.subtests || {};
-  var SUB_W = Math.round(WORD_CONTENT_W * 0.58);
-  var COL_SUB = _wordScaleCols([4200, 1400], SUB_W);
+  var SUB_W = Math.round(WORD_CONTENT_W * 0.42);
+  var COL_SUB = _wordScaleCols([3100, 1000], SUB_W);
   var rows = [];
 
   function subCell(txt, w, bg, center, bold) {
-    return _wCell(_wPar(_wRun(String(txt != null ? txt : '—'), { sz: 20, bold: !!bold, font: 'Arial', color: '000000' }), { align: center ? 'center' : 'left', before: 14, after: 14 }), { w: w, fill: bg || 'FFFFFF', compact: true });
+    return _wCell(_wPar(_wRun(String(txt != null ? txt : '—'), { sz: 20, bold: !!bold, font: 'Arial', color: '000000' }), { align: center ? 'center' : 'left', before: 24, after: 24 }), { w: w, fill: bg || 'FFFFFF', compact: true });
   }
 
   IFS_SUBTESTS.forEach(function(s) {
@@ -13819,7 +13815,7 @@ function _wordPageField(instr, sz) {
 }
 
 function _wordFooterPageNumXml() {
-  var sz = _wordSz(11);
+  var sz = _wordSz(14);
   var rPr = '<w:rPr><w:sz w:val="'+sz+'"/><w:szCs w:val="'+sz+'"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:color w:val="000000"/></w:rPr>';
   return '<w:p>'+
     '<w:pPr><w:jc w:val="center"/><w:spacing w:before="40" w:after="0"/></w:pPr>'+
@@ -13837,7 +13833,7 @@ function _wordFooterPageNumXml() {
 var ZCOLS = [-3,-2.5,-2,-1.5,-1,-0.5,0,0.5,1,1.5,2,2.5,3];
 // Variable | PB | M | DS | Z | 13×grilla | Interp — escalado a WORD_CONTENT_W
 // Columnas numéricas un poco más anchas para evitar salto de línea en negativos
-var _Z_BASE_COLS = [1580, 500, 500, 500, 500].concat(ZCOLS.map(function(){return 432;})).concat([1200]);
+var _Z_BASE_COLS = [1905, 536, 483, 389, 523].concat(ZCOLS.map(function(){return 382;})).concat([1448]);
 var COL_WIDTHS_HDR = _wordScaleCols(_Z_BASE_COLS, WORD_CONTENT_W);
 var _ZGRILLA_W2 = COL_WIDTHS_HDR[5];
 var _TOTAL_HDR = WORD_CONTENT_W;
@@ -13852,8 +13848,8 @@ function _zGrillaRows(label, pb, m, ds, z, nota, isEven, isSubhdr, interpCustom,
     var totalW = COL_WIDTHS_HDR.reduce(function(a,b){return a+b;},0);
     return _wRow([
       _wCell(
-        _wPar(_wRun(label,{bold:true,sz:20,color:'000000',font:'Arial'}),
-              {align:'center',before:30,after:30,shading:'D9D9D9'}),
+        _wPar(_wRun(label,{bold:true,sz:18,color:'000000',font:'Arial'}),
+              {align:'center',before:24,after:24,shading:'D9D9D9'}),
         {w:totalW, fill:'D9D9D9', span:totalCols}
       )
     ]);
@@ -13863,12 +13859,12 @@ function _zGrillaRows(label, pb, m, ds, z, nota, isEven, isSubhdr, interpCustom,
   var pbStr = _fmtTabNum(pb);
   var mStr  = _fmtTabNum(m);
   var dsStr = _fmtTabNum(ds);
-  var zStr  = _fmtTabNum(z);
+  var zStr  = _fmtZGrilla(z);
 
   function _wNumCell(txt, w, bg, bold) {
     return _wCell(
-      _wPar(_wRun(txt, {sz:18, bold:!!bold, color:'000000', font:'Arial'}), {align:'center', before:16, after:16}),
-      {w:w, fill:bg, noWrap:true, compact:true}
+      _wPar(_wRun(txt, {sz:17, bold:!!bold, color:'000000', font:'Arial'}), {align:'center', before:30, after:30}),
+      {w:w, fill:bg, noWrap:true, compact:true, vAlign:'center'}
     );
   }
 
@@ -13902,8 +13898,8 @@ function _zGrillaRows(label, pb, m, ds, z, nota, isEven, isSubhdr, interpCustom,
 
   var cells = [];
   // Variable
-  var lblSz = opts.labelSz || 20;
-  cells.push(_wCell(_wPar(_wRun(label,{sz:lblSz,bold:false,color:'000000',font:'Arial'}),{before:opts.labelBefore||20,after:opts.labelAfter||20}),{w:COL_WIDTHS_HDR[0],fill:bg,noWrap:!!opts.labelNoWrap,compact:!!opts.labelNoWrap}));
+  var lblSz = opts.labelSz || 18;
+  cells.push(_wCell(_wPar(_wRun(label,{sz:lblSz,bold:false,color:'000000',font:'Arial'}),{before:opts.labelBefore||30,after:opts.labelAfter||30}),{w:COL_WIDTHS_HDR[0],fill:bg,noWrap:!!opts.labelNoWrap,compact:!!opts.labelNoWrap,vAlign:'center'}));
   // PB
   cells.push(_wNumCell(pbStr, COL_WIDTHS_HDR[1], bg, false));
   // M
@@ -13917,15 +13913,21 @@ function _zGrillaRows(label, pb, m, ds, z, nota, isEven, isSubhdr, interpCustom,
     var isMarked = (markedCol === i);
     var cellFill = normZone[i] ? 'DAE3F3' : 'FFFFFF';
     var content = isMarked
-      ? _wPar(_wRun('X',{sz:18,bold:true,font:'Arial',color:'000000'}),{align:'center',before:40,after:40})
-      : _wPar('',{before:40,after:40});
-    cells.push(_wCell(content, {w:COL_WIDTHS_HDR[5+i], fill:cellFill, noWrap:true, compact:true}));
+      ? _wPar(_wRun('X',{sz:18,bold:true,font:'Arial',color:'000000'}),{align:'center',before:30,after:30})
+      : _wPar('',{before:30,after:30});
+    cells.push(_wCell(content, {w:COL_WIDTHS_HDR[5+i], fill:cellFill, noWrap:true, compact:true, vAlign:'center'}));
   });
   // Interpretación (opcional: texto TAVEC; siempre negro, igual que el resto de la tabla)
   var interpTxt = interpCustom && interpCustom.label ? interpCustom.label : zInterp(z);
-  cells.push(_wCell(_wPar(_wRun(interpTxt,{sz:20,bold:false,color:'000000',font:'Arial'}),{before:20,after:20}),{w:COL_WIDTHS_HDR[18],fill:bg}));
+  cells.push(_wCell(_wPar(_wRun(interpTxt,{sz:17,bold:false,color:'000000',font:'Arial'}),{before:30,after:30}),{w:COL_WIDTHS_HDR[18],fill:bg,vAlign:'center'}));
 
   return _wRow(cells);
+}
+
+function _fmtZGrilla(z) {
+  if (z === null || z === undefined || z === '' || isNaN(parseFloat(z))) return '—';
+  var n = Math.round(parseFloat(z) * 10) / 10;
+  return n === 0 ? '0' : n.toFixed(1);
 }
 
 function _zHdrZLabel(v) {
@@ -13938,8 +13940,8 @@ function _zHdrRow() {
   var hdrFill = 'F2F2F2';
   function hc(txt, w, grilla) {
     return _wCell(
-      _wPar(_wRun(txt,{sz:grilla?16:18,bold:true,color:'000000',font:'Arial'}),{align:'center',before:20,after:20}),
-      {w:w,fill:hdrFill,hdrBorder:true,noWrap:true,compact:!!grilla}
+      _wPar(_wRun(txt,{sz:grilla?14:17,bold:true,color:'000000',font:'Arial'}),{align:'center',before:40,after:40}),
+      {w:w,fill:hdrFill,hdrBorder:true,noWrap:true,compact:!!grilla,vAlign:'center'}
     );
   }
   cells.push(hc('Variable', COL_WIDTHS_HDR[0]));
@@ -14198,7 +14200,7 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
             if ((pb === null || pb === undefined) && (z === null || z === undefined)) return;
             var bar = (gi2tw !== null && gi2tw !== undefined && TAVEC_BAR[td[1]]) ? TAVEC_BAR[td[1]][gi2tw] : null;
             var interp = tavecInterpWord(z, td[3]);
-            rows.push(_zGrillaRows(tavecTablaLabel(td[1]), pb, bar ? bar.m : null, bar ? bar.d : null, z, null, rowCount % 2 === 0, false, { label: interp.label }, { labelSz: 17, labelNoWrap: true, labelBefore: 14, labelAfter: 14 }));
+            rows.push(_zGrillaRows(tavecTablaLabel(td[1]), pb, bar ? bar.m : null, bar ? bar.d : null, z, null, rowCount % 2 === 0, false, { label: interp.label }, { labelNoWrap: true }));
             rowCount++;
           });
 
@@ -14329,7 +14331,7 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
   }
 
   // ── Tabla simple para CL/TD/DO (Test | Puntaje | Resultado) ──
-  var COL_CL=_wordScaleCols([3200,1200,4960],WORD_CONTENT_W);
+  var COL_CL=_wordScaleCols([4300,1450,4510],WORD_CONTENT_W);
   var COL_DP=_wordScaleCols([2600,6760],WORD_CONTENT_W);
   var CL_ORDEN_WORD=['BDI-II','STAI','SPAI-B','PHQ-9','GAD-7','Birleson','AAA','CSI','MBI-HSS','CRC','PSS-10','Holmes-Rahe','GDS-30'];
   var TD_TDAH_LIST=['ASRS-V1.1','WURS-25','EAVA','DEX'];
@@ -14343,8 +14345,8 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
     list.forEach(function(r){if(!seen[r.test])out.push(r);});
     return out;
   }
-  function clHdr(txt,w){return _wCell(_wPar(_wRun(txt,{sz:18,bold:true,color:'000000',font:'Arial'}),{align:'center',before:20,after:20}),{w:w,fill:'F2F2F2',hdrBorder:true});}
-  function clCell(txt,w,bg,center){return _wCell(_wPar(_wRun(txt||'—',{sz:20,font:'Arial',color:'000000'}),{align:center?'center':'left',before:20,after:20}),{w:w,fill:bg||'FFFFFF'});}
+  function clHdr(txt,w){return _wCell(_wPar(_wRun(txt,{sz:19,bold:true,color:'000000',font:'Arial'}),{align:'center',before:40,after:40}),{w:w,fill:'F2F2F2',hdrBorder:true,vAlign:'center'});}
+  function clCell(txt,w,bg,center){return _wCell(_wPar(_wRun(txt||'—',{sz:19,font:'Arial',color:'000000'}),{align:center?'center':'left',before:40,after:40}),{w:w,fill:bg||'FFFFFF'});}
   function clDomHdr(txt){return _wRow([_wCell(_wPar(_wRun(txt,{bold:true,sz:20,color:'000000',font:'Arial'}),{before:25,after:25,shading:'D9D9D9'}),{w:WORD_CONTENT_W,fill:'D9D9D9',span:3})]);}
   function appendWordSimpleTable(title,rows,colHdrs){
     if(!rows||!rows.length)return;
@@ -14456,7 +14458,7 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
         last=m.index+m[0].length;
       }
       if(last<l.length) runs+=_wRun(l.slice(last),{sz:20,font:'Arial',color:'000000'});
-      return '<w:p><w:pPr><w:jc w:val="both"/><w:spacing w:before="0" w:after="80"/></w:pPr>'+runs+'</w:p>';
+      return '<w:p><w:pPr><w:jc w:val="both"/><w:spacing w:before="0" w:after="120" w:line="312" w:lineRule="auto"/></w:pPr>'+runs+'</w:p>';
     });
   }
 
@@ -14469,21 +14471,21 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
   // ── Tabla datos personales ──
   function dpRow(lbl,val){
     return _wRow([
-      _wCell(_wPar(_wRun(lbl,{bold:true,sz:20,font:'Arial',color:'000000'}),{before:40,after:40}),{w:COL_DP[0],fill:'F2F2F2'}),
-      _wCell(_wPar(_wRun(val||'—',{sz:20,font:'Arial',color:'000000'}),{before:40,after:40}),{w:COL_DP[1],fill:'FFFFFF'}),
+      _wCell(_wPar(_wRun(lbl,{bold:true,sz:20,font:'Arial',color:'000000'}),{before:60,after:60}),{w:COL_DP[0],fill:'F2F2F2',vAlign:'center'}),
+      _wCell(_wPar(_wRun(val||'—',{sz:20,font:'Arial',color:'000000'}),{before:60,after:60}),{w:COL_DP[1],fill:'FFFFFF',vAlign:'center'}),
     ]);
   }
 
   // ── Sección título (línea verde bajo) ──
-  function secTit(txt){
-    return _wPar(_wRun(txt,{bold:true,sz:22,color:'000000',font:'Arial'}),{before:240,after:60,border_b:'595959'});
+  function secTit(txt, pageBreak){
+    return _wPar(_wRun(txt,{bold:true,sz:25,color:'000000',font:'Arial'}),{before:pageBreak?0:280,after:100,border_b:'595959',pageBreak:!!pageBreak});
   }
 
   // ── Construir cuerpo ──
   var body='';
 
   // 1. TÍTULO
-  body+=_wPar(_wRun('INFORME DE EVALUACIÓN NEUROPSICOLÓGICA',{bold:true,sz:28,color:'000000',font:'Arial'}),{align:'center',before:0,after:120});
+  body+=_wPar(_wRun('INFORME DE EVALUACIÓN NEUROPSICOLÓGICA',{bold:true,sz:31,color:'000000',font:'Arial'}),{align:'center',before:120,after:200});
 
   // 2. DATOS DEL PACIENTE
   body+=secTit('1. Datos Personales');
@@ -14505,7 +14507,7 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
     dpRow('Ant. Psiq./Psicol.',inf.ant_psiquiatricos||'—'),
     dpRow('Ant. Familiares',   inf.ant_familiares||'—'),
     dpRow('Hábitos Tóxicos',   inf.habitos_toxicos||'—'),
-    dpRow('Medicación Actual', inf.medicacion||'—'),
+    (inf.medicacion||'').trim() ? dpRow('Medicación Actual', inf.medicacion) : '',
   ],COL_DP);
   body+=_wPar('',{before:0,after:80});
 
@@ -14533,7 +14535,7 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
       body+=_wPar(_wRun(dom.label,{bold:true,sz:20,font:'Arial',color:'000000'}),{before:80,after:20});
       // Lista de tests
       var listaTexto=presentes.map(function(t){return NOMBRES_TEST[t]||t;}).join(' · ');
-      body+=_wPar(_wRun(listaTexto,{sz:19,font:'Arial',color:'333333'}),{align:'both',before:0,after:60});
+      body+=_wPar(_wRun(listaTexto,{sz:20,font:'Arial',color:'333333'}),{align:'both',before:0,after:80});
     });
   }
 
@@ -14541,14 +14543,12 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
   if((inf.perfil_cognitivo||'').trim()){
     body+=secTit('5. Perfil Cognitivo y Diagnóstico Neuropsicológico Presuntivo');
     parrafos(inf.perfil_cognitivo).forEach(function(p){body+=p;});
-    body+=_wPar('',{before:0,after:80});
   }
 
   // Conclusiones (opcional, entre sección 5 y 6)
   if(infCfgPack.cfg.incluir_conclusiones && (inf.conclusiones||'').trim()){
-    body+=secTit('Conclusiones');
+    body+=_wPar(_wRun('Conclusiones',{bold:true,sz:21,font:'Arial',color:'000000'}),{before:200,after:80});
     parrafos(inf.conclusiones).forEach(function(p){body+=p;});
-    body+=_wPar('',{before:0,after:80});
   }
 
   // 6. SUGERENCIAS (según checkboxes)
@@ -14561,13 +14561,13 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
     body+=secTit('6. Sugerencias');
     function wEsc(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
     items.forEach(function(t,i){
-      body+='<w:p><w:pPr><w:ind w:left="360" w:hanging="360"/><w:spacing w:before="0" w:after="80"/></w:pPr><w:r><w:rPr><w:sz w:val="'+_wordSz(20)+'"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:color w:val="000000"/></w:rPr><w:t xml:space="preserve">'+(i+1)+'.  '+wEsc(t)+'</w:t></w:r></w:p>';
+      body+='<w:p><w:pPr><w:spacing w:before="0" w:after="100" w:line="312" w:lineRule="auto"/><w:ind w:left="360" w:hanging="360"/><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:sz w:val="'+_wordSz(20)+'"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:color w:val="000000"/></w:rPr><w:t xml:space="preserve">'+(i+1)+'.  '+wEsc(t)+'</w:t></w:r></w:p>';
     });
     if(extra && extra.trim()){
       var startN = items.length + 1;
       extra.trim().split('\n').forEach(function(line,j){
         if(!line.trim()) return;
-        body+='<w:p><w:pPr><w:ind w:left="360" w:hanging="360"/><w:spacing w:before="0" w:after="80"/></w:pPr><w:r><w:rPr><w:sz w:val="'+_wordSz(20)+'"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:color w:val="000000"/></w:rPr><w:t xml:space="preserve">'+(startN+j)+'.  '+wEsc(line.trim())+'</w:t></w:r></w:p>';
+        body+='<w:p><w:pPr><w:spacing w:before="0" w:after="100" w:line="312" w:lineRule="auto"/><w:ind w:left="360" w:hanging="360"/><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:sz w:val="'+_wordSz(20)+'"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:color w:val="000000"/></w:rPr><w:t xml:space="preserve">'+(startN+j)+'.  '+wEsc(line.trim())+'</w:t></w:r></w:p>';
       });
     }
     body+=_wPar('',{before:0,after:80});
@@ -14578,7 +14578,7 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
 
   // APÉNDICE DE RESULTADOS ESTADÍSTICOS (opcional)
   if(apLetras.resultados){
-  body+=secTit(apLetras.resultados.num+'. Apéndice '+apLetras.resultados.letra+': Resultados Estadísticos');
+  body+=secTit(apLetras.resultados.num+'. Apéndice '+apLetras.resultados.letra+': Resultados Estadísticos', true);
 
   // Evaluación Neuropsicológica — subescalas screenings + grilla Z
   var waisPerfilTbl = buildWaisPerfilWordTable(datos);
@@ -14702,9 +14702,9 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
     body+=secTit('Reporte del Acompañante');
     var fam=famResults[famResults.length-1].datos||{};
     // Tabla: Tests | Significativo/No significativo | Síntomas
-    var COL_FAM=_wordScaleCols([3200,1800,4360],WORD_CONTENT_W);
-    function famHdrCell(txt,w){return _wCell(_wPar(_wRun(txt,{sz:18,bold:true,color:'000000',font:'Arial'}),{align:'center',before:20,after:20}),{w:w,fill:'F2F2F2',hdrBorder:true});}
-    function famCell(txt,w,bg,center){return _wCell(_wPar(_wRun(txt||'—',{sz:20,font:'Arial',color:'000000'}),{align:center?'center':'left',before:20,after:20}),{w:w,fill:bg||'FFFFFF'});}
+    var COL_FAM=_wordScaleCols([2700,1750,6000],WORD_CONTENT_W);
+    function famHdrCell(txt,w){return _wCell(_wPar(_wRun(txt,{sz:19,bold:true,color:'000000',font:'Arial'}),{align:'center',before:40,after:40}),{w:w,fill:'F2F2F2',hdrBorder:true,vAlign:'center'});}
+    function famCell(txt,w,bg,center){return _wCell(_wPar(_wRun(txt||'—',{sz:19,font:'Arial',color:'000000'}),{align:center?'center':'left',before:40,after:40}),{w:w,fill:bg||'FFFFFF'});}
     
     var famRows=[];
     famRows.push(_wRow([famHdrCell('Tests',COL_FAM[0]),famHdrCell('Significativo / No significativo',COL_FAM[1]),famHdrCell('Síntomas',COL_FAM[2])],{hdr:true}));
@@ -14753,7 +14753,6 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
     famRows.push(_wRow([famCell('Cuestionario del Informante AD8-ARG',COL_FAM[0],'F2F2F2'),famCell(ad8Sig,COL_FAM[1],'F2F2F2',true),famCell(ad8Sint,COL_FAM[2],'F2F2F2')]));
     
     body+=_wTable(famRows,COL_FAM);
-    body+=_wPar('N/V = no valorado; N/C = paciente no está en condiciones para responder o ser valorado.',{before:40,after:80});
     body+=_wPar('',{before:0,after:80});
   }
 
@@ -14820,19 +14819,19 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
       '</w:p>'+
       '<w:p>'+
         '<w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="0"/></w:pPr>'+
-        '<w:r><w:rPr><w:b/><w:sz w:val="'+_wordSz(14)+'"/><w:szCs w:val="'+_wordSz(14)+'"/><w:color w:val="000000"/>'+
+        '<w:r><w:rPr><w:b/><w:sz w:val="'+_wordSz(16)+'"/><w:szCs w:val="'+_wordSz(16)+'"/><w:color w:val="000000"/>'+
         '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr>'+
         '<w:t>CENTRO DE REHABILITACIÓN GONZÁLEZ PALAU - FUNDACIÓN CIATEC</w:t></w:r>'+
       '</w:p>'+
       '<w:p>'+
         '<w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="0"/></w:pPr>'+
-        '<w:r><w:rPr><w:sz w:val="'+_wordSz(13)+'"/><w:szCs w:val="'+_wordSz(13)+'"/><w:color w:val="444444"/>'+
+        '<w:r><w:rPr><w:sz w:val="'+_wordSz(14)+'"/><w:szCs w:val="'+_wordSz(14)+'"/><w:color w:val="444444"/>'+
         '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr>'+
         '<w:t>Neuropsicología – Neuro rehabilitación – Psicoterapia</w:t></w:r>'+
       '</w:p>'+
       '<w:p>'+
         '<w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="0"/></w:pPr>'+
-        '<w:r><w:rPr><w:sz w:val="'+_wordSz(13)+'"/><w:szCs w:val="'+_wordSz(13)+'"/><w:color w:val="444444"/>'+
+        '<w:r><w:rPr><w:sz w:val="'+_wordSz(14)+'"/><w:szCs w:val="'+_wordSz(14)+'"/><w:color w:val="444444"/>'+
         '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr>'+
         '<w:t>Av. Laplace 5264 – Villa Belgrano, Córdoba – Tel/whatsapp: 3515513257 – E-mail: secretariafgonzalezp@gmail.com</w:t></w:r>'+
       '</w:p>'+
