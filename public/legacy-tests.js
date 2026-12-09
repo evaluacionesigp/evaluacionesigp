@@ -14459,7 +14459,9 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
         out.push(t);
       }
     });
-    return out.map(function(l){return l.replace(/ {2,}/g,' ');});
+    // Las líneas vacías entre párrafos se descartan: el espaciado entre
+    // párrafos ya lo da el formato (sumarlas dejaba huecos dobles).
+    return out.filter(function(l){return l.trim();}).map(function(l){return l.replace(/ {2,}/g,' ');});
   }
   function parrafos(txt){
     txt=(txt||'').trim();
