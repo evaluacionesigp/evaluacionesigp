@@ -14444,10 +14444,27 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
   }
 
   // ── Párrafos narrativos ──
+  // Texto pegado desde otro documento suele traer saltos de línea en medio de
+  // la oración; cada línea quedaba como un párrafo aparte (sin justificar y con
+  // espacio entre renglones). Se une la línea con la siguiente cuando no
+  // termina en puntuación de cierre y la siguiente empieza en minúscula.
+  function _unirLineasCortadas(txt){
+    var out=[];
+    txt.split('\n').forEach(function(l){
+      var t=l.replace(/\s+$/,'');
+      var prev=out.length?out[out.length-1]:null;
+      if(prev!==null && prev.trim() && t.trim() && !/[.:;!?)»"”]$/.test(prev.trim()) && /^\s*[a-záéíóúüñ(]/.test(t)){
+        out[out.length-1]=prev.replace(/\s+$/,'')+' '+t.replace(/^\s+/,'');
+      } else {
+        out.push(t);
+      }
+    });
+    return out.map(function(l){return l.replace(/ {2,}/g,' ');});
+  }
   function parrafos(txt){
     txt=(txt||'').trim();
     if(!txt)return[_wPar('',{before:0,after:80})];
-    return txt.split('\n').map(function(l){
+    return _unirLineasCortadas(txt).map(function(l){
       // Convertir **texto** a runs con negrita
       var runs='';
       var regex=/(\*\*([^*]+)\*\*)/g;
@@ -14561,13 +14578,13 @@ function _buildWord(datos,pacInfo,pacNombre,pacEdad,pacFnac,pacSexo,pacEscol,pac
     body+=secTit('6. Sugerencias');
     function wEsc(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
     items.forEach(function(t,i){
-      body+='<w:p><w:pPr><w:spacing w:before="0" w:after="100" w:line="312" w:lineRule="auto"/><w:ind w:left="360" w:hanging="360"/><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:sz w:val="'+_wordSz(20)+'"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:color w:val="000000"/></w:rPr><w:t xml:space="preserve">'+(i+1)+'.  '+wEsc(t)+'</w:t></w:r></w:p>';
+      body+='<w:p><w:pPr><w:spacing w:before="0" w:after="100" w:line="312" w:lineRule="auto"/><w:ind w:left="360" w:hanging="360"/><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:sz w:val="'+_wordSz(20)+'"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:color w:val="000000"/></w:rPr><w:t xml:space="preserve">'+(i+1)+'.</w:t></w:r><w:r><w:rPr><w:sz w:val="'+_wordSz(20)+'"/></w:rPr><w:tab/><w:t xml:space="preserve">'+wEsc(t)+'</w:t></w:r></w:p>';
     });
     if(extra && extra.trim()){
       var startN = items.length + 1;
       extra.trim().split('\n').forEach(function(line,j){
         if(!line.trim()) return;
-        body+='<w:p><w:pPr><w:spacing w:before="0" w:after="100" w:line="312" w:lineRule="auto"/><w:ind w:left="360" w:hanging="360"/><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:sz w:val="'+_wordSz(20)+'"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:color w:val="000000"/></w:rPr><w:t xml:space="preserve">'+(startN+j)+'.  '+wEsc(line.trim())+'</w:t></w:r></w:p>';
+        body+='<w:p><w:pPr><w:spacing w:before="0" w:after="100" w:line="312" w:lineRule="auto"/><w:ind w:left="360" w:hanging="360"/><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:sz w:val="'+_wordSz(20)+'"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:color w:val="000000"/></w:rPr><w:t xml:space="preserve">'+(startN+j)+'.</w:t></w:r><w:r><w:rPr><w:sz w:val="'+_wordSz(20)+'"/></w:rPr><w:tab/><w:t xml:space="preserve">'+wEsc(line.trim())+'</w:t></w:r></w:p>';
       });
     }
     body+=_wPar('',{before:0,after:80});
