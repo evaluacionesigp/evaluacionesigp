@@ -15901,7 +15901,7 @@ function renderPerfilZ() {
           ? { bg: 'transparent', txt: 'var(--muted)' }
           : (interp ? tavecPerfilEstilo(interp) : zColor(fila.z, fila.invertirZ));
         var lblInterp = (tn === 'TAVEC') ? interp.label : c.lbl;
-        window._perfilZFilas.push({ dom: dom, test: tn, lbl: fila.lbl, z: fila.z, interp: lblInterp });
+        window._perfilZFilas.push({ dom: dom, test: tn, lbl: fila.lbl, z: fila.z, interp: lblInterp, invertirZ: !!fila.invertirZ });
         var gKey = fila.glosario || tn;
         var lblCell = resolverTestGlosario(gKey)
           ? '<span class="test-nombre-glosario" data-glosario-test="' + escGlosarioAttr(gKey) + '" data-glosario-z="' + fila.z + '">' + fila.lbl + '<span class="glosario-info-icon" aria-hidden="true">ℹ</span></span>'
@@ -15921,7 +15921,80 @@ function renderPerfilZ() {
     html = '<div style="color:var(--muted);font-style:italic;padding:10px 0;font-size:0.82rem;">No hay resultados neuropsicológicos cargados para este paciente aún.</div>';
   }
 
-  tabla.innerHTML = html;
+  tabla.innerHTML = (hayDatos ? buildPerfilZGraficoHtml(window._perfilZFilas) : '') + html;
+}
+
+// Gráfico de perfil Z (vista previa del informe): un punto por variable sobre un
+// eje −3…+3, agrupado por dominio. La posición es el dato; el color repite el
+// estado en 3 niveles (paleta validada para daltonismo) y el detalle de cada
+// punto (Z exacto + interpretación) está en el tooltip y en la lista de abajo.
+var PERFIL_Z_ESTADOS = [
+  { key: 'ok',   label: 'Dentro de lo esperado',     color: '#2b6cb0' },
+  { key: 'lim',  label: 'Límite inferior normativo', color: '#c48a00' },
+  { key: 'dif',  label: 'Dificultad',                color: '#c0392b' }
+];
+function perfilZEstado(interp) {
+  if (/^Dificultad/.test(interp || '')) return PERFIL_Z_ESTADOS[2];
+  if (interp === 'Límite inferior normativo') return PERFIL_Z_ESTADOS[1];
+  return PERFIL_Z_ESTADOS[0];
+}
+
+function buildPerfilZGraficoHtml(filas) {
+  filas = (filas || []).filter(function(f) { return f.z !== null && f.z !== undefined && !isNaN(parseFloat(f.z)); });
+  if (!filas.length) return '';
+  var LBL_W = 250, PLOT_X0 = 262, PLOT_X1 = 742, W = 760, ROW = 20, DOM_ROW = 24, TOP = 26, ZMIN = -3, ZMAX = 3;
+  function xz(z) { return PLOT_X0 + (Math.max(ZMIN, Math.min(ZMAX, z)) - ZMIN) / (ZMAX - ZMIN) * (PLOT_X1 - PLOT_X0); }
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function fmt(z) { return (z > 0 ? '+' : '') + z.toFixed(2); }
+
+  var filasSvg = '', y = TOP, domActual = null;
+  filas.forEach(function(f) {
+    if (f.dom !== domActual) {
+      domActual = f.dom;
+      y += 6;
+      filasSvg += '<text x="0" y="' + (y + 15) + '" font-size="10.5" font-weight="700" fill="#2a6e6e" letter-spacing="0.5">' + esc(String(f.dom).toUpperCase()) + '</text>';
+      y += DOM_ROW;
+    }
+    var z = parseFloat(f.z), zPlot = f.invertirZ ? -z : z;
+    var est = perfilZEstado(f.interp);
+    var cx = xz(zPlot), cy = y + ROW / 2;
+    var fuera = zPlot < ZMIN || zPlot > ZMAX;
+    var tip = f.lbl + ' — Z ' + fmt(z) + ' · ' + (f.interp || est.label) + (f.invertirZ ? ' (escala invertida: a la izquierda = peor rendimiento)' : '') + (fuera ? ' (fuera de escala)' : '');
+    filasSvg += '<g class="pz-fila"><title>' + esc(tip) + '</title>' +
+      '<rect x="0" y="' + y + '" width="' + W + '" height="' + ROW + '" fill="transparent"/>' +
+      '<line x1="' + PLOT_X0 + '" x2="' + PLOT_X1 + '" y1="' + cy + '" y2="' + cy + '" stroke="#e6e9ee" stroke-width="1"/>' +
+      '<text x="' + LBL_W + '" y="' + (cy + 4) + '" font-size="11" text-anchor="end" fill="#2b2b2b">' + esc(f.lbl.length > 42 ? f.lbl.slice(0, 41) + '…' : f.lbl) + '</text>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="5" fill="' + est.color + '" stroke="#fff" stroke-width="2"/>' +
+      (est.key === 'dif' ? '<text x="' + (cx + (cx > PLOT_X1 - 40 ? -10 : 10)) + '" y="' + (cy + 4) + '" font-size="10" text-anchor="' + (cx > PLOT_X1 - 40 ? 'end' : 'start') + '" fill="#555">' + fmt(z) + '</text>' : '') +
+      '</g>';
+    y += ROW;
+  });
+  var H = y + 24;
+
+  // Fondo: franja "Normal" (−0.69 a +1.49), grilla en enteros y eje 0 marcado
+  var fondo = '<rect x="' + xz(-0.7) + '" y="' + (TOP - 4) + '" width="' + (xz(1.5) - xz(-0.7)) + '" height="' + (y - TOP + 8) + '" fill="#eef3f8"/>';
+  for (var t = ZMIN; t <= ZMAX; t++) {
+    fondo += '<line x1="' + xz(t) + '" x2="' + xz(t) + '" y1="' + (TOP - 4) + '" y2="' + (y + 4) + '" stroke="' + (t === 0 ? '#9aa3ad' : '#e1e5ea') + '" stroke-width="1"' + (t === 0 ? '' : ' stroke-dasharray="2 3"') + '/>';
+    var tl = (t > 0 ? '+' : '') + t;
+    fondo += '<text x="' + xz(t) + '" y="' + (TOP - 10) + '" font-size="10" text-anchor="middle" fill="#666">' + tl + '</text>';
+    fondo += '<text x="' + xz(t) + '" y="' + (y + 18) + '" font-size="10" text-anchor="middle" fill="#666">' + tl + '</text>';
+  }
+
+  var leyenda = '<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:0.74rem;color:var(--text);margin-bottom:6px;">' +
+    PERFIL_Z_ESTADOS.map(function(e) {
+      return '<span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;border-radius:50%;background:' + e.color + ';display:inline-block;"></span>' + e.label + '</span>';
+    }).join('') +
+    '<span style="display:inline-flex;align-items:center;gap:5px;color:var(--muted);"><span style="width:16px;height:10px;background:#eef3f8;border:1px solid #dbe3ec;display:inline-block;"></span>Franja normal (Z −0.69 a +1.49)</span>' +
+    '</div>';
+
+  return '<div style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:14px;">' +
+    '<div style="font-size:0.72rem;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;">Gráfico de puntajes Z</div>' +
+    leyenda +
+    '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Perfil de puntajes Z por dominio" style="display:block;font-family:Arial,Helvetica,sans-serif;">' +
+    '<style>.pz-fila:hover rect{fill:#f5f7fa}.pz-fila:hover circle{r:7}</style>' +
+    fondo + filasSvg + '</svg>' +
+    '<div style="font-size:0.7rem;color:var(--muted);margin-top:4px;">Pasá el mouse por cada punto para ver el Z exacto y su interpretación. El detalle completo está en la lista de abajo.</div>' +
+    '</div>';
 }
 
 function toggleFamiliarPreview() {
